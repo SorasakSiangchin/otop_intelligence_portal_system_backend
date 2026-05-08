@@ -1,0 +1,65 @@
+using System.Text;
+using Microsoft.OpenApi;
+using Scalar.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var key = Encoding.ASCII.GetBytes(builder.Configuration.GetSection("JwtSettings")["Secret"]);
+
+// AddAuthentication() = ลงทะเบียน Authentication Service + ตั้งค่าวิธีตรวจสอบตัวตนของ User
+builder.Services.AddAuthentication();
+
+
+// Add services to the container.
+builder.Services.AddControllers();
+
+// Add services to the container.
+// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document , context , cancellationToken) =>
+    {
+        document.Components ??= new();
+        document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
+        {
+            ["Bearer"] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http ,
+                Scheme = "bearer" ,
+                BearerFormat = "JWT" ,
+                Description = "Enter JWT Bearer Token"
+            }
+        };
+
+        document.Security = [
+            new OpenApiSecurityRequirement {
+                {
+                    new OpenApiSecuritySchemeReference("Bearer") ,
+                    new List<string>()
+                }
+            }
+        ];
+
+        return Task.CompletedTask;
+    });
+});
+
+var app = builder.Build();
+
+// Configure the HTTP request pipeline.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
+
+// WithExposedHeaders() = ระบุว่า headers ไหนใน Response ที่ Client สามารถเข้าถึงได้
+app.UseCors(o => o.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("*"));
+app.UseHttpsRedirection();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
